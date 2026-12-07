@@ -1523,6 +1523,43 @@ static int testSearch()
    return errs;
 }
 
+static int testNodeLimit()
+{
+   // A "go nodes N" search must stop near N nodes even with no depth or time bound.
+   static const uint64_t LIMIT = 500000;
+   // The search only polls its stop conditions every few thousand nodes.
+   static const uint64_t SLACK = 10000;
+   Statistics stats;
+   Board board;
+   // After 1.e4 e5 2.Nf3: with MultiPV 3 this searched 643k nodes against a 500k limit before the fix.
+   BoardIO::readFEN(board, "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2");
+   int errs = 0;
+   for (int multipv : {1, 3}) {
+       SearchController *searcher = new SearchController();
+       // UCI registers a monitor, which copies each line's cleared depth into the shared stats mid-search.
+       searcher->registerMonitorFunction([](SearchController *, const Statistics &) { return false; });
+       searcher->setMultiPV(multipv);
+       searcher->setNodeLimit(LIMIT);
+       stats.clear();
+       searcher->findBestMove(board,
+                              FixedDepth,
+                              Constants::INFINITE_TIME,
+                              0,                     /* extra time allowed */
+                              Constants::MaxPly - 1, /* ply limit */
+                              false,                 /* background */
+                              false,                 /* UCI */
+                              stats,
+                              TalkLevel::Silent);
+       const uint64_t nodes = searcher->totalNodes();
+       if (nodes < LIMIT || nodes > LIMIT + SLACK) {
+           std::cerr << "error in node limit, multipv " << multipv << ": searched " << nodes << " nodes, limit " << LIMIT << std::endl;
+           ++errs;
+       }
+       delete searcher;
+   }
+   return errs;
+}
+
 static int testOptions() {
     Options opts;
     opts.book.book_enabled = false;
@@ -1863,6 +1900,7 @@ static int doUnit() {
        errs += testEval();
        errs += testPerft();
        errs += testSearch();
+       errs += testNodeLimit();
    }
    else {
        std::cout << "NNUE tests failed, skipping eval, search & perft tests" << std::endl;

@@ -477,6 +477,11 @@ public:
         applySearchHistoryFactors();
     }
 
+    // Stop once this many nodes are searched across all threads. 0 means no limit.
+    void setNodeLimit(uint64_t limit) noexcept {
+        node_limit = limit;
+    }
+
     void setContempt(score_t contempt);
 
     score_t getContempt() const noexcept {
@@ -640,6 +645,7 @@ private:
     bool stopped;
     SearchType typeOfSearch;
     int time_check_counter;
+    uint64_t node_limit = 0;
     int timeCheckInterval;
     float timeCheckFactor;
     std::atomic<uint64_t> last_time_check;

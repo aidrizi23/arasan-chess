@@ -2153,6 +2153,8 @@ bool Protocol::do_command(const std::string &cmd, Board &board) {
         movestogo = 0;
         bool do_ponder = false;
         bool infinite = false;
+        bool clocked = false;
+        uint64_t node_limit = 0;
         std::stringstream ss(cmd_args);
         std::istream_iterator<std::string> it(ss);
         std::istream_iterator<std::string> eos;
@@ -2169,6 +2171,7 @@ bool Protocol::do_command(const std::string &cmd, Board &board) {
             option = *it++;
             if (option == "wtime") {
                 srctype = TimeLimit;
+                clocked = true;
                 if (it == eos) break;
                 int t = 0;
                 if (Options::setOption<int>(*it++,t)) {
@@ -2180,6 +2183,7 @@ bool Protocol::do_command(const std::string &cmd, Board &board) {
             }
             else if (option == "btime") {
                 srctype = TimeLimit;
+                clocked = true;
                 if (it == eos) break;
                 int t = 0;
                 if (Options::setOption<int>(*it++,t)) {
@@ -2209,6 +2213,10 @@ bool Protocol::do_command(const std::string &cmd, Board &board) {
                 if (Options::setOption<int>(*it++,tmp)) {
                     binc = tmp;
                 }
+            }
+            else if (option == "nodes") {
+                if (it == eos) break;
+                Options::setOption<uint64_t>(*it++,node_limit);
             }
             else if (option == "movestogo") {
                 if (it == eos) break;
@@ -2250,6 +2258,12 @@ bool Protocol::do_command(const std::string &cmd, Board &board) {
                 }
             }
         }
+        // "go nodes N" alone searches without a depth or time bound until N nodes.
+        if (node_limit && srctype == TimeLimit && !clocked) {
+            srctype = FixedDepth;
+            ply_limit = Constants::MaxPly - 1;
+        }
+        searcher->setNodeLimit(node_limit);
         forceMode = false;
         // Some GUIs such as Fritz send tablebase options after
         // "isready" and so it is possible tablebases and book are

@@ -941,6 +941,13 @@ int Search::checkTime() {
     uint64_t elapsed_time = controller->elapsed_time.exchange(getElapsedTime(controller->startTime,current_time));
     uint64_t last_time_check = controller->last_time_check.exchange(elapsed_time);
 
+    // MultiPV clears completedDepth before each line, so a finished line counts as a finished depth too.
+    if (controller->node_limit &&
+        (controller->stats->completedDepth > 0 || controller->stats->multi_pvs[0].completedDepth > 0) &&
+        controller->totalNodes() >= controller->node_limit) {
+        return 1;
+    }
+
     // Do not allow time-based termination if the search has not
     // completed even one iteration, since we may be failing low and
     // have no move
@@ -1399,8 +1406,9 @@ Move Search::ply0_search(RootMoveGenerator::RootMoveList *moveList)
                 controller->terminateNow();
             }
          } while (stats.failLow || stats.failHigh);
-         // set time check interval based on NPS
-         if (controller->elapsed_time > 100) {
+         // set time check interval based on NPS (a node limit keeps the fixed interval, so where it
+         // stops does not depend on speed)
+         if (controller->elapsed_time > 100 && !controller->node_limit) {
              controller->timeCheckInterval = controller->computeTimeCheckInterval(stats.num_nodes);
          }
          if (debugOut() && !terminate && mainThread() && controller->elapsed_time > 100) {
